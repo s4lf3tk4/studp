@@ -9,6 +9,13 @@ x-php: &php
     COMPOSER_HOME: /composer-global
   env_file:
     - .env
+  # Явный DNS. Без него Docker берёт резолверы из /etc/resolv.conf хоста
+  # в момент СОЗДАНИЯ контейнера и может записать недоступный loopback
+  # (у app было ExtServers: [127.0.0.1, ::1]) — внешние имена перестают
+  # резолвиться, при этом внутренние работают.
+
+  # Общие тома якоря. migrate наследует их целиком (своих у него нет),
+  # остальные сервисы дополняют этот список своими.
   volumes:
     - ./php-producer:/var/www
     - ./docker/php/php.ini:/usr/local/etc/php/conf.d/custom.ini
@@ -32,7 +39,7 @@ services:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
 
   app:
     <<: *php
@@ -46,7 +53,7 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
-        condition: service_started
+        condition: service_healthy
 
   queue:
     <<: *php
@@ -67,7 +74,7 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
-        condition: service_started
+        condition: service_healthy
 
   queue-replies:
     <<: *php
@@ -85,7 +92,7 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
-        condition: service_started
+        condition: service_healthy
 
   webserver:
     image: nginx:alpine
@@ -101,6 +108,7 @@ services:
     depends_on:
       app:
         condition: service_started
+
 
   db:
     image: mysql:8.0
@@ -131,7 +139,10 @@ services:
     restart: unless-stopped
     env_file:
       - php-producer/.env
-    command: sh -c 'exec redis-server --maxmemory 64mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
+    # 192mb вместо 64mb: при noeviction очередь перестаёт приниматься,
+    # когда память кончится. Если на сервере мало RAM — верните 64mb,
+    # но тогда следите за used_memory и держите запас.
+    command: sh -c 'exec redis-server --maxmemory 192mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
     ports:
       - "127.0.0.1:6380:6379"
     volumes:
@@ -160,7 +171,7 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
-        condition: service_started
+        condition: service_healthy
 
   scheduler:
     <<: *php
@@ -176,10 +187,9 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
-        condition: service_started
-  
+        condition: service_healthy
 
-    # Разовая сборка панели: пакеты ставятся в том, на хосте ничего не нужно
+  # Разовая сборка панели: пакеты ставятся в том, на хосте ничего не нужно
   admin-build:
     image: node:22-alpine
     profiles: ["admin"]
