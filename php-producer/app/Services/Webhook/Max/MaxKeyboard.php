@@ -46,7 +46,7 @@ final class MaxKeyboard
         ]]);
     }
 
-    /** Выбор принтера: у ЧБ и цветного разная цена за страницу */
+    /** Выбор режима: у ЧБ и цветного разная цена за страницу */
     public static function printMode(): array
     {
         return self::keyboard([
@@ -59,6 +59,11 @@ final class MaxKeyboard
                 'type' => 'callback',
                 'text' => 'Цветной',
                 'payload' => json_encode(['command' => BotCommand::PRINT_COLOR], JSON_UNESCAPED_UNICODE),
+            ],
+            [
+                'type' => 'callback',
+                'text' => 'Отмена',
+                'payload' => json_encode(['command' => BotCommand::CANCEL], JSON_UNESCAPED_UNICODE),
             ],
         ]);
     }

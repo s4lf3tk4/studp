@@ -93,7 +93,7 @@ final class VkKeyboard
         ];
     }
 
-    /** Выбор принтера: у ЧБ и цветного разная цена за страницу */
+    /** Выбор режима: у ЧБ и цветного разная цена за страницу */
     public static function printMode(): array
     {
         return [
@@ -115,6 +115,16 @@ final class VkKeyboard
                             'payload' => json_encode(['command' => BotCommand::PRINT_COLOR], JSON_UNESCAPED_UNICODE),
                         ],
                         'color' => 'positive',
+                    ],
+                ],
+                [
+                    [
+                        'action' => [
+                            'type' => 'text',
+                            'label' => 'Отмена',
+                            'payload' => json_encode(['command' => BotCommand::CANCEL], JSON_UNESCAPED_UNICODE),
+                        ],
+                        'color' => 'negative',
                     ],
                 ],
             ],

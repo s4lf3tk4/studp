@@ -76,6 +76,8 @@ final class PrintModeChoice
                 $prices,
                 $total,
                 str_ends_with((string) ($draft['file_path'] ?? ''), '.docx'),
+                true,
+                $priceList->totals($formats),
             ),
             'stage' => self::STAGE_CONFIRM,
             'mode' => $mode,

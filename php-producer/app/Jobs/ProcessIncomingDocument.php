@@ -249,12 +249,22 @@ final class ProcessIncomingDocument implements ShouldQueue
             app(DocumentStore::class)->mode($this->platform, $this->userId, $mode, $perFormat, $total);
         }
 
+        $label = PrintMode::label($mode) ?? $mode;
+
         $this->reply(
-                BotTexts::modeConfirmed(...),
-                $this->platform === 'max'
-                    ? MaxKeyboard::confirmOrCancel()
-                    : VkKeyboard::confirmOrPickPages($mode === PrintMode::COLOR),
-            );
+            BotTexts::modeConfirmed(
+                PrintMode::label($mode) ?? $mode,
+                $formats,
+                $perFormat,
+                $total,
+                $fromDocx,
+                $this->platform !== 'max',
+                $prices->totals($formats),
+            ),
+            $this->platform === 'max'
+                ? MaxKeyboard::confirmOrCancel()
+                : VkKeyboard::confirmOrPickPages($mode === PrintMode::COLOR),
+        );
     }
 
     /** Кнопки корпусов: нужны, когда этот корпус не может напечатать формат */

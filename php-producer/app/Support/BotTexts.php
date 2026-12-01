@@ -7,34 +7,53 @@ final class BotTexts
     /** Что делает бот — приходит после нажатия «Начать» */
     public static function welcome(): string
     {
-        return "Я считаю страницы в PDF и DOCX и сразу говорю, сколько будет стоить печать. \n".
-                "Сейчас выберите корпус в котором хотите распечатать и получить файл, \n".
-                "Отправьте файл в чат \n".
-                "После оплаты ожидайте увевдомления в этом чате о статусе 'готово' от типографии.";
+        $formats = PaperFormat::supportedLine();
+
+        return "Печатаю документы и фото: считаю страницы, называю цену и принимаю оплату здесь, в чате.\n\n"
+            ."Что можно прислать:\n"
+            ."• PDF — посчитаю страницы и форматы листа;\n"
+            ."• DOCX — то же самое, вёрстку типография откроет в Word;\n"
+            ."• фото и скриншоты (JPG/PNG) — соберу в один PDF, по странице на фото, до 50 за раз.\n\n"
+            ."Форматы листа: {$formats}. A5, A6 не печатаю.\n\n"
+            ."Как проходит заказ:\n"
+            ."1. Выбираете корпус — где напечатать и где забрать.\n"
+            ."2. Присылаете файл — отвечаю числом страниц и ценой в ЧБ и в цвете.\n"
+            ."3. Выбираете режим печати. Отдельные страницы можно печатать в другом режиме.\n"
+            ."4. Нажимаете «Подтвердить» — получаете ссылку на оплату.\n"
+            ."5. После оплаты пишу «передаю в печать», после печати — «готово» и кабинет, где забрать.\n\n"
+            .'Начнём: выберите корпус.';
     }
 
     /** Инструкция после нажатия «Отправить файл» */
     public static function fileInstructions(): string
     {
-        return "Пришлите PDF или DOCX документом — не картинкой и не ссылкой.\n"
-            ."Если файл в старом Word (.doc): «Файл → Сохранить как → PDF».\n"
-            .'После отправки выберите корпус, а я посчитаю страницы, назову цену и спрошу про ЧБ или цвет.';
+        return "Пришлите файл в этот чат:\n"
+            ."• PDF или DOCX — посчитаю страницы и форматы листа, назову цену;\n"
+            ."• фото или скриншоты — можно несколько сообщений подряд, соберу их в один PDF (до 50 страниц).\n\n"
+            ."Если файл ещё не в PDF:\n"
+            .'Word → «Файл» → «Сохранить как» → тип «PDF»;'."\n"
+            .'На телефоне: Word → «Поделиться» → «Экспорт в PDF».'."\n\n"
+            .'Корпус выбирается заранее — от него зависят цена и где забрать заказ.';
     }
 
     public static function campusRequired(): string
     {
-        return 'Сначала выберите корпус, в котором нужно распечатать:';
+        return 'Выберите корпус, где нужно напечатать и потом забрать заказ:';
     }
 
     /** Не тот формат: подсказываем, как получить PDF */
     public static function wrongFormat(): string
     {
-        return "Принимаю PDF или DOCX.\n\n"
-            .'Старый формат .doc сохраните как PDF:'."\n"
-            .'Word → «Файл» → «Сохранить как» → тип «PDF»'."\n\n"
-            .'На телефоне: Word → «Поделиться» → «Экспорт в PDF».';
-    }
+        $formats = PaperFormat::supportedLine();
 
+        return "Такой формат не принимаю.\n\n"
+            ."Работаю с PDF, DOCX и фото (JPG/PNG).\n\n"
+            .".doc, .rtf, .odt, .pages — сохраните как PDF или DOCX:\n"
+            .'Word → «Файл» → «Сохранить как» → тип «PDF»;'."\n"
+            .'На телефоне: Word → «Поделиться» → «Экспорт в PDF».'."\n\n"
+            ."Скриншоты и фото можно просто отправить в чат.\n"
+            ."Форматы листа: {$formats}.";
+    }
 
     /** @param int|null $queued сколько оплаченных документов уже ждёт печати в этом корпусе */
     public static function campusChosen(
@@ -52,36 +71,49 @@ final class BotTexts
             $text .= "\n".self::queueLoad($queued);
         }
 
-        return $text."\nОтправьте PDF или DOCX — потом спрошу, печатать ЧБ или цветным.\n";
+        return $text."\n\nОтправьте PDF, DOCX или фотографии — потом спрошу, печатать ЧБ или цветным.\n"
+        ."Затем можно выбрать отдельные страницы форматов ЧБ, либо цветной";
     }
 
-        /** Вопрос о принтере: форматы страниц и итог в каждом доступном режиме */
+    /**
+     * Вопрос о режиме: форматы и итог за весь документ в каждом режиме.
+     *
+     * @param  array<string, int>  $formats  формат => страниц
+     * @param  array<string, int>  $totals   режим => копеек
+     */
     public static function modeQuestion(
         array $formats,
         array $totals,
         bool $fromDocx = false,
     ): string {
-        $text = self::formatLines($formats)."\n\n";
+        $text = self::formatLines($formats)."\n\n".self::totalsLines($totals);
 
-        foreach ($totals as $mode => $kopecks) {
-            $label = PrintMode::label((string) $mode) ?? (string) $mode;
-            $text .= "{$label} — ".Money::rub((int) $kopecks)."\n";
-        }
+        $text .= "\n";
 
         if ($fromDocx) {
-            $text .= "\n".self::docxNote()."\n";
+            $text .= "\n\n".self::docxNote();
         }
 
-        return $text."\nВыберите, на каком принтере печатать:";
+        return $text
+            ."\n\nШаг 1 из 2 — выберите основной режим: в нём напечатается весь документ."
+            ."\nШаг 2 (по желанию) — на следующем экране отметите отдельные страницы, "
+            .'которые нужно напечатать в другом режиме.'
+            ."\n\nВыберите основной режим печати:";
     }
-
-    /** Режим выбран: страницы по форматам, цена формата и итог */
+    /**
+     * Режим выбран: страницы по форматам, цена формата и итог.
+     *
+     * $canPickPages — есть ли под сообщением кнопка выбора страниц другого режима
+     * (в VK она есть, в MAX — нет).
+     */
     public static function modeConfirmed(
         string $modeLabel,
         array $formats,
         array $prices,
         int $totalKopecks,
         bool $fromDocx = false,
+        bool $canPickPages = true,
+        array $allModeTotals = [],
     ): string {
         $text = "Печать: {$modeLabel}";
 
@@ -91,13 +123,52 @@ final class BotTexts
                 .' = '.Money::rub($price * (int) $pages);
         }
 
-        $text .= "\nИтого: ".Money::rub($totalKopecks);
+        $text .= "\nИтого: ".Money::rub($totalKopecks).' — за весь документ.';
+
+        if ($allModeTotals !== []) {
+            $text .= "\n\nДля сравнения:\n".self::totalsLines($allModeTotals);
+        }
 
         if ($fromDocx) {
             $text .= "\n\n".self::docxNote();
         }
 
-        return $text."\n\nНажмите «Подтвердить», чтобы получить ссылку на оплату.";
+        $text .= "\n\nНажмите «Подтвердить», чтобы получить ссылку на оплату.";
+
+        if ($canPickPages) {
+            // То же название, что у кнопки в VkKeyboard::confirmOrPickPages()
+            $otherLabel = $modeLabel === PrintMode::label(PrintMode::COLOR)
+                ? 'ЧБ страницы'
+                : 'Цветные страницы';
+
+            $text .= "\nЕсли отдельные страницы нужны в другом режиме — нажмите «{$otherLabel}» "
+                .'и отправьте их номера через пробел, например: 1 3 5.';
+        }
+
+        return $text;
+    }
+    
+        /** «ЧБ»/«Цветной» → прилагательное для фразы «весь документ в …» */
+    private static function modeAdjective(string $mode): string
+    {
+        return $mode === PrintMode::BW ? 'чёрно-белой' : 'цветной';
+    }
+
+    /**
+     * Итог за весь документ в каждом режиме.
+     *
+     * @param  array<string, int>  $totals  режим => копеек
+     */
+    private static function totalsLines(array $totals): string
+    {
+        $lines = [];
+
+        foreach ($totals as $mode => $kopecks) {
+            $lines[] = 'Весь документ в '.self::modeAdjective((string) $mode).' конфигурации — '
+                .Money::rub((int) $kopecks);
+        }
+
+        return implode("\n", $lines);
     }
 
     /** Только страницы и форматы: цены в корпусе не заданы */
@@ -249,15 +320,15 @@ final class BotTexts
             ."Страниц: {$pages}\n";
 
         if ($formats !== null && $formats !== '') {
-            $text .= "Форматы: {$formats}\n";
+            $text .= "Форматы цвета на страницах: {$formats}\n";
         }
 
         if ($modeLabel !== null) {
-            $text .= "Печать: {$modeLabel}\n";
+            $text .= "Основной цвет печати: {$modeLabel}\n";
         }
 
         if ($specialPages !== null && $specialPages !== '') {
-            $text .= "Другой режим: {$specialPages}\n";
+            $text .= "Форматы листов: {$specialPages}\n";
         }
 
         $text .= 'К оплате: '.Money::rub($amountKopecks);
@@ -421,26 +492,36 @@ final class BotTexts
         $text = "Печать: {$baseLabel}";
 
         foreach ($groups as $group) {
-            $mark = $group['exception'] ? " ({$exceptionLabel})" : '';
+            $pages = (int) $group['pages'];
+            $price = (int) $group['price'];
 
-            $text .= "\n{$group['format']}{$mark} — {$group['pages']} стр. × ".Money::rub($group['price'])
-                .' = '.Money::rub($group['price'] * $group['pages']);
+            // Пометка «в другом режиме» — про страницы, а не про формат
+            $mark = $group['exception'] ? " (режим «{$exceptionLabel}»)" : '';
+
+            $text .= "\n{$group['format']} — {$pages} стр. × ".Money::rub($price)
+                .' = '.Money::rub($price * $pages).$mark;
         }
 
-        $text .= "\nИтого: ".Money::rub($totalKopecks);
+        $text .= "\nИтого: ".Money::rub($totalKopecks).' — за весь документ.';
 
         if ($fromDocx) {
             $text .= "\n\n".self::docxNote();
         }
 
-        return $text."\n\nНажмите «Подтвердить», чтобы получить ссылку на оплату.";
+        $otherLabel = $baseLabel === PrintMode::label(PrintMode::COLOR)
+            ? 'ЧБ страницы'
+            : 'Цветные страницы';
+
+        return $text
+            ."\n\nНажмите «Подтвердить», чтобы получить ссылку на оплату."
+            ."\nЧтобы изменить список страниц — нажмите «{$otherLabel}».";
     }
 
     /** Вернулись к боту */
     public static function backToBot(): string
     {
         return "Снова бот.\n"
-            .'Выберите корпус и пришлите PDF или DOCX — посчитаю страницы, назову цену и спрошу про ЧБ или цвет.';
+            .'Выберите корпус и пришлите PDF, DOCX или фотографии — посчитаю страницы, назову цену и спрошу про ЧБ или цвет.';
     }
 
     /** Формат поддерживается, но в корпусе на него нет цены */
@@ -458,7 +539,7 @@ final class BotTexts
 
     public static function fileCanceled(): string
     {
-        return "Файл отменён и удалён.\nВыберите корпус и пришлите другой PDF.";
+        return "Файл отменён и удалён.\nВыберите корпус и пришлите другой.";
     }
 
     public static function alreadyConfirmed(int $id, ?string $paymentUrl = null): string
@@ -471,11 +552,6 @@ final class BotTexts
     public static function cancelBtn(): string
     {
         return "Отмена выбора\n";
-    }
-
-    public static function onlyPdf(): string
-    {
-        return 'Принимаю только PDF. В Word: «Файл → Сохранить как → PDF».';
     }
 
     public static function noFileLink(): string

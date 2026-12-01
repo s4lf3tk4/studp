@@ -111,6 +111,18 @@ final class DocumentStore
         ]);
     }
 
+        /** Вернулись к выбору режима: сбрасываем режим и исключения, файл остаётся */
+    public function resetMode(string $platform, int $userId): void
+    {
+        $this->put($platform, $userId, [
+            'print_mode' => null,
+            'prices' => null,
+            'exceptions' => [],
+            'amount_kopecks' => null,
+            'status' => 'counted',
+        ]);
+    }
+
     /** Режим выбран: цены за страницу по форматам и итог */
     public function mode(
         string $platform,

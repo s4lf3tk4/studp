@@ -244,11 +244,7 @@ final class VkWebhookHandler implements WebhookHandler
         }
 
         if ($command === BotCommand::CANCEL) {
-            return $this->reply(
-                $peerId,
-                app(OrderCancellation::class)->cancel('vk', $userId),
-                VkKeyboard::chosenCampus(),
-            );
+            return $this->cancelOrStepBack($peerId, $userId);
         }
 
         // «Цветные страницы» / «ЧБ страницы»
@@ -312,6 +308,49 @@ final class VkWebhookHandler implements WebhookHandler
         }
 
         return $this->reply($peerId, $text, $keyboard);
+    }
+
+        /**
+     * «Отмена»: если режим уже выбран, но заказ не подтверждён — возвращаем
+     * клиента к выбору режима, файл и подсчёт сохраняем. Иначе — отменяем заказ.
+     */
+    private function cancelOrStepBack(int $peerId, int $userId): Response
+    {
+        $store = app(DocumentStore::class);
+        $draft = $store->get('vk', $userId);
+
+        $formats = is_array($draft['pages_by_format'] ?? null) ? $draft['pages_by_format'] : [];
+
+        $choseMode = $draft !== null
+            && $formats !== []
+            && ($draft['print_mode'] ?? null) !== null
+            && ($draft['document_id'] ?? null) === null;
+
+        if ($choseMode) {
+            $campus = Campus::query()->where('code', (string) ($draft['campus'] ?? ''))->first();
+            $totals = PriceList::forCampus($campus)->totals($formats);
+
+            // Возвращаться есть куда, только если в корпусе два режима
+            if (count($totals) > 1) {
+                $store->resetMode('vk', $userId);
+
+                return $this->reply(
+                    $peerId,
+                    "Файл на месте, режим не выбран.\n\n".BotTexts::modeQuestion(
+                        $formats,
+                        $totals,
+                        str_ends_with((string) ($draft['file_path'] ?? ''), '.docx'),
+                    ),
+                    VkKeyboard::printMode(),
+                );
+            }
+        }
+
+        return $this->reply(
+            $peerId,
+            app(OrderCancellation::class)->cancel('vk', $userId),
+            VkKeyboard::chosenCampus(),
+        );
     }
 
     /** Нажали «Цветные страницы» / «ЧБ страницы»: включаем ожидание номеров */
