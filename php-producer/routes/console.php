@@ -99,7 +99,7 @@ Artisan::command('payments:check {--minutes=10} {--limit=50}', function () {
     $this->info("проверено {$checked}, оплачено {$paid}");
 })->purpose('Сверить статусы неоплаченных счетов напрямую в Т-Банке');
 
-Schedule::command('payments:check')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('payments:check --minutes=1')->everyMinute()->withoutOverlapping();
 
 Artisan::command('documents:list {--status=} {--limit=20}', function () {
     $documents = Document::query()

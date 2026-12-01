@@ -2,9 +2,9 @@
 
 namespace App\Services\Payments;
 
+use App\Jobs\SendBotReply;
 use App\Models\Document;
 use App\Models\Payment;
-use App\Services\BotNotifier;
 use App\Support\BotTexts;
 use Illuminate\Support\Facades\Log;
 
@@ -35,14 +35,20 @@ final class PaymentSettlement
 
         $document->markPaid($providerPaymentId);
 
-        $recipient = (int) ($document->chat_id ?? $document->external_user_id ?? 0);
+        // Отправка — в очередь: банку нужен быстрый ответ на уведомление,
+        // а клиенту сообщение уходит воркером со своими ретраями
+        $userId = (int) ($document->external_user_id ?? 0);
+        $chatId = (int) ($document->chat_id ?? 0);
 
-        if ($recipient > 0) {
-            app(BotNotifier::class)->send(
-                $document->platform,
-                $recipient,
-                BotTexts::orderPaid($document->id),
-            );
+        if ($userId > 0 || $chatId > 0) {
+            $text = BotTexts::orderPaid($document->id);
+
+            dispatch(match (true) {
+                $document->platform === 'max' && $chatId > 0 => SendBotReply::max(null, $chatId, $text),
+                $document->platform === 'max' => SendBotReply::max($userId, null, $text),
+                $chatId > 0 => SendBotReply::vk($chatId, $text),
+                default => SendBotReply::vk($userId, $text),
+            });
         }
 
         Log::info('Заказ оплачен', [
